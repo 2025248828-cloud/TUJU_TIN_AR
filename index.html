@@ -547,6 +547,15 @@ if (!bersedia) {
       }
 
       requestAnimationFrame(terbang);
+
+      
+setTimeout(() => {
+  if (sedangTerbang) {
+    status("Bola kembali. Cuba tarik semula!");
+    resetBola();
+  }
+}, 2500);
+
     });
 
     function resetBola() {
