@@ -519,20 +519,24 @@ if (!bersedia) {
         const pusatX = pusatAsalX + x;
         const pusatY = pusatAsalY + y;
   
+    
     if (kena) {
       sedangTerbang = false;
+      padamPanduan();
     
       if (bersedia && semuaTin.length === 6) {
-        status("Bola masuk kawasan sasaran!");
+        status("Bola kena sasaran!");
         jatuhkanTin();
       } else {
         status("Tin AR belum bersedia. Sila scan kad.");
-        setTimeout(resetBola, 700);
       }
+    
+      setTimeout(() => {
+        resetBola();
+      }, 700);
     
       return;
     }
-
 
         
         const kena =
