@@ -311,6 +311,10 @@
       try {
         semuaTin = [];
         bersedia = false;
+        if (!api || !sceneInfo || !Array.isArray(sceneInfo.objects)) {
+          status("Scene dimuat tetapi maklumat objek belum tersedia.");
+          return;
+        }
 
         for (const nama of namaTin) {
           const info = sceneInfo.objects.find(
@@ -350,10 +354,17 @@
       }
 
       if (typeof api.getPosition !== "function") {
+        status("API getPosition tidak tersedia.");
         return null;
       }
 
-      const p = await api.getPosition(item.objek);
+      let p;
+      try {
+        p = await api.getPosition(item.objek);
+      } catch (err) {
+        status(`Gagal baca posisi ${item.nama}: ${err.message}`);
+        throw err;
+      }
 
       const data = Array.isArray(p)
         ? { x: p[0], y: p[1], z: p[2] }
@@ -377,7 +388,22 @@
 
     // SEMUA TIN JATUH
     async function jatuhkanTin() {
-      if (!bersedia || sudahJatuh) return;
+      if (sudahJatuh) {
+        status("Tin sudah dijatuhkan. Tekan MAIN SEMULA.");
+        return;
+      }
+      if (!api) {
+        status("API Kivicube belum bersambung. Scan kad dahulu.");
+        return;
+      }
+      if (!bersedia || semuaTin.length !== 6) {
+        status(`Tin AR belum tersedia: ${semuaTin.length}/6 objek. Scan kad dan tunggu.`);
+        return;
+      }
+      if (typeof api.setPosition !== "function") {
+        status("API setPosition tidak tersedia.");
+        return;
+      }
 
       status("Bola kena tin!");
 
@@ -387,10 +413,7 @@
         );
 
         if (posisi.some(p => !p)) {
-          status(
-            "Posisi tin belum dapat dibaca. " +
-            "Perlu kalibrasi koordinat."
-          );
+          status("Posisi tin belum dapat dibaca. Semak getPosition.");
           return;
         }
 
