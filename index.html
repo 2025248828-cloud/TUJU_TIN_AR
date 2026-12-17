@@ -515,30 +515,8 @@ if (!bersedia) {
         letakBola(x, y);
 
         const rect = sasaran.getBoundingClientRect();
-
         const pusatX = pusatAsalX + x;
         const pusatY = pusatAsalY + y;
-  
-    
-    if (kena) {
-      sedangTerbang = false;
-      padamPanduan();
-    
-      if (bersedia && semuaTin.length === 6) {
-        status("Bola kena sasaran!");
-        jatuhkanTin();
-      } else {
-        status("Tin AR belum bersedia. Sila scan kad.");
-      }
-    
-      setTimeout(() => {
-        resetBola();
-      }, 700);
-    
-      return;
-    }
-
-        
         const kena =
           pusatX >= rect.left &&
           pusatX <= rect.right &&
@@ -546,20 +524,21 @@ if (!bersedia) {
           pusatY <= rect.bottom;
 
         if (kena) {
-  sedangTerbang = false;
+          sedangTerbang = false;
+          padamPanduan();
 
-  if (bersedia) {
-    jatuhkanTin();
-  } else {
-    status("Bola kena sasaran! Sambungan tin AR belum bersedia.");
-    bubble.style.display = "block";
-  }
+          if (bersedia && semuaTin.length === 6) {
+            status("Bola masuk kawasan sasaran!");
+            jatuhkanTin();
+          } else {
+            status("Tin AR belum bersedia. Sila scan kad.");
+          }
 
-  return;
-}
+          setTimeout(resetBola, 700);
+          return;
+        }
 
         frame++;
-
         if (frame < 90) {
           requestAnimationFrame(terbang);
         } else {
