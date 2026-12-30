@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="ms">
 <head>
@@ -9,7 +8,6 @@
 
   <title>Tuju Tin AR</title>
 
-  <script src="https://www.kivicube.com/lib/iframe-plugin.js"></script>
 
   <style>
     * {
@@ -74,7 +72,7 @@
       object-fit: contain;
       transform: translateX(-50%);
       z-index: 30;
-      pointer-events: auto;
+      pointer-events: none;
       touch-action: none;
       user-select: none;
       -webkit-user-drag: none;
@@ -170,7 +168,8 @@
   <iframe
     id="kivicubeScene"
     scene-id="snK6b8gx40Dv9gEDqts1qpQkQbcXFKrR"
-    title="Tuju Tin Kivicube AR">
+    title="Tuju Tin Kivicube AR"
+    allow="camera;microphone;autoplay;fullscreen;gyroscope;accelerometer;xr-spatial-tracking">
   </iframe>
 
   <div id="gameOverlay">
@@ -181,7 +180,7 @@
       Menunggu AR...
     </div>
 
-    <div id="sasaran"></div>
+    <div id="sasaran" title="Kawasan ujian anggaran, bukan pengesanan tin sebenar" style="display:none"></div>
 
     <div id="panduan"></div>
 
@@ -263,7 +262,11 @@
       document.getElementById("infoTujuTin");
 
     let api = null;
-    let sceneInfo = null;
+    let kadDikesan = false;
+    let sedangMenyedia = false;
+    let animasiTin = false;
+    let bolaAR = null;
+    let generasiTrack = 0;
 
     let semuaTin = [];
 
@@ -299,54 +302,84 @@
       );
     }
 
-    // SAMBUNGAN API
+    // SAMBUNGAN API: pasang listener SEBELUM plugin dimuat.
     iframeEl.addEventListener("ready", event => {
-      api = event.detail.api;
-      sceneInfo = event.detail.sceneInfo;
-
-      status("Kivicube bersedia...");
+      api = event.detail?.api || null;
+      status(api ? "Kivicube bersedia. Tekan START dan scan kad." :
+                   "API belum diterima daripada Kivicube.");
+      if (api && kadDikesan) sediakanObjek();
     });
 
-    // CARI SEMUA TIN
-    iframeEl.addEventListener("loadSceneEnd", async () => {
+    iframeEl.addEventListener("loadSceneEnd", () => {
+      if (!kadDikesan) status("Scene dimuat. Sila scan kad.");
+    });
+
+    iframeEl.addEventListener("tracked", () => {
+      kadDikesan = true;
+      generasiTrack++;
+      status("KAD BERJAYA DISCAN. Memeriksa objek...");
+      sediakanObjek();
+    });
+
+    iframeEl.addEventListener("lostTrack", () => {
+      kadDikesan = false;
+      generasiTrack++;
+      bersedia = false;
+      sasaran.style.display = "none";
+      resetBola();
+      bola.style.pointerEvents = "none";
+      status("Kad hilang. Scan semula kad Tuju Tin.");
+    });
+
+    iframeEl.addEventListener("error", event => {
+      console.error("Kivicube:", event.detail);
+      status("Ralat sambungan Kivicube. Lihat Console.");
+    });
+
+    // Cari objek terus daripada API selepas kad dikesan.
+    // Tidak bergantung pada sceneInfo.objects.
+    async function sediakanObjek() {
+      if (!kadDikesan || !api || sedangMenyedia) return;
+      if (animasiTin) return;
+      sedangMenyedia = true;
+      bersedia = false;
+      const token = generasiTrack;
       try {
-        semuaTin = [];
-        bersedia = false;
-        if (!api || !sceneInfo || !Array.isArray(sceneInfo.objects)) {
-          status("Scene dimuat tetapi maklumat objek belum tersedia.");
-          return;
-        }
-
+        const hasil = [];
+        const hilang = [];
         for (const nama of namaTin) {
-          const info = sceneInfo.objects.find(
-            item => item.name === nama
-          );
-
-          if (!info) {
-            console.warn("Tin tidak dijumpai:", nama);
-            continue;
-          }
-
           const objek = await api.getObject(nama);
-
           if (objek) {
-            semuaTin.push({ nama, objek });
+            const item = { nama, objek };
+            const p = await bacaPosisi(item);
+            if (p) hasil.push(item);
+            else hilang.push(nama + " (posisi)");
+          } else {
+            hilang.push(nama);
           }
         }
-
+        if (token !== generasiTrack || !kadDikesan) return;
+        semuaTin = hasil;
+        bolaAR = await api.getObject("bola");
+        if (token !== generasiTrack || !kadDikesan) return;
+        if (bolaAR) {
+          try { await api.setObjectVisible(bolaAR, false); }
+          catch (e) { console.warn("Bola AR tidak disembunyikan", e); }
+        }
+        if (token !== generasiTrack || !kadDikesan) return;
         bersedia = semuaTin.length === 6;
-
-        status(
-          bersedia
-            ? "6 tin sedia! Tarik bola."
-            : semuaTin.length + "/6 tin dijumpai."
-        );
-
+        bola.style.pointerEvents = bersedia ? "auto" : "none";
+        sasaran.style.display = bersedia ? "block" : "none";
+        status(bersedia ? "AR BERSEDIA: 6/6 tin. Tarik bola atau tekan UJI TIN JATUH."
+          : semuaTin.length + "/6 tin tersedia. Tiada: " + hilang.join(", "));
       } catch (error) {
         console.error(error);
         status("Ralat mencari tin: " + error.message);
+      } finally {
+        sedangMenyedia = false;
+        if (kadDikesan && token !== generasiTrack) sediakanObjek();
       }
-    });
+    }
 
     // BACA POSISI ASAL
     async function bacaPosisi(item) {
@@ -389,15 +422,17 @@
 
     // SEMUA TIN JATUH
     async function jatuhkanTin() {
+      if (animasiTin) return;
       if (sudahJatuh) {
         status("Tin sudah dijatuhkan. Tekan MAIN SEMULA.");
+        bubble.style.display = "block";
         return;
       }
       if (!api) {
         status("API Kivicube belum bersambung. Scan kad dahulu.");
         return;
       }
-      if (!bersedia || semuaTin.length !== 6) {
+      if (!kadDikesan || !bersedia || semuaTin.length !== 6) {
         status(`Tin AR belum tersedia: ${semuaTin.length}/6 objek. Scan kad dan tunggu.`);
         return;
       }
@@ -406,7 +441,8 @@
         return;
       }
 
-      status("Bola kena tin!");
+      animasiTin = true;
+      status("Animasi tin sedang dimainkan...");
 
       try {
         const posisi = await Promise.all(
@@ -421,6 +457,12 @@
         sudahJatuh = true;
 
         const arah = [-1, 1, -1, 1, -1, 1];
+        // Anggarkan jarak pergerakan daripada susunan asal.
+        const xs = posisi.map(p => p.x);
+        const ys = posisi.map(p => p.y);
+        const spanX = Math.max(...xs) - Math.min(...xs);
+        const spanY = Math.max(...ys) - Math.min(...ys);
+        const unit = Math.max(spanX, spanY, 0.01);
 
         for (let frame = 1; frame <= 20; frame++) {
           const t = frame / 20;
@@ -431,8 +473,8 @@
 
               return api.setPosition(
                 item.objek,
-                p.x + arah[i] * 0.55 * t,
-                p.y - 0.8 * t * t,
+                p.x + arah[i] * unit * 0.65 * t,
+                p.y - unit * 0.95 * t * t,
                 p.z
               );
             })
@@ -448,7 +490,11 @@
 
       } catch (error) {
         console.error(error);
+        sudahJatuh = false;
         status("Ralat animasi: " + error.message);
+      } finally {
+        animasiTin = false;
+        if (kadDikesan && !bersedia) sediakanObjek();
       }
     }
 
@@ -490,13 +536,12 @@
     }
 
     bola.addEventListener("pointerdown", e => {
-      if (sedangTerbang || sudahJatuh) {
-    return;
-}
-
-if (!bersedia) {
-    status("Mod ujian bola - AR belum bersedia.");
-}
+      if (sedangTerbang || sudahJatuh || animasiTin) return;
+      if (!kadDikesan || !bersedia) {
+        status("Scan kad dan tunggu 6/6 tin bersedia.");
+        if (kadDikesan) sediakanObjek();
+        return;
+      }
 
       sedangTarik = true;
 
@@ -540,8 +585,8 @@ if (!bersedia) {
       let x = tarikX;
       let y = tarikY;
 
-      let vx = -tarikX * 0.75;
-      let vy = -tarikY * 1.5;
+      let vx = -tarikX * 0.22;
+      let vy = -tarikY * 0.22;
 
       let frame = 0;
 
@@ -552,9 +597,10 @@ if (!bersedia) {
         asal.top + asal.height / 2 - y;
 
       function terbang() {
+        if (!sedangTerbang || !kadDikesan) return;
         x += vx;
         y += vy;
-        vy += 0.03;
+        vy += 0.25;
 
         letakBola(x, y);
 
@@ -567,18 +613,18 @@ if (!bersedia) {
           pusatY >= rect.top &&
           pusatY <= rect.bottom;
 
-        if (kena) {
+        if (kena && frame > 0 && Math.hypot(tarikX, tarikY) >= 10) {
           sedangTerbang = false;
           padamPanduan();
 
           if (bersedia && semuaTin.length === 6) {
-            status("Bola masuk kawasan sasaran!");
+            status("Bola masuk kawasan sasaran ujian!");
             jatuhkanTin();
           } else {
-            status("Tin AR belum bersedia. Sila scan kad.");
+            status("Tin belum tersedia. Scan semula kad.");
           }
 
-          setTimeout(resetBola, 700);
+          resetBola();
           return;
         }
 
@@ -586,20 +632,13 @@ if (!bersedia) {
         if (frame < 90) {
           requestAnimationFrame(terbang);
         } else {
-          setTimeout(resetBola, 500);
+          resetBola();
         }
       }
 
       requestAnimationFrame(terbang);
 
       
-setTimeout(() => {
-  if (sedangTerbang) {
-    status("Bola kembali. Cuba tarik semula!");
-    resetBola();
-  }
-}, 2500);
-
     });
 
     function resetBola() {
@@ -620,6 +659,7 @@ setTimeout(() => {
     document.getElementById("tutupBubble")
       .addEventListener("click", () => {
         bubble.style.display = "none";
+        document.getElementById("ujiTin").textContent = "MAIN SEMULA (buka info)";
       });
 
     // MAIN SEMULA
@@ -642,6 +682,7 @@ setTimeout(() => {
           }
 
           sudahJatuh = false;
+          document.getElementById("ujiTin").textContent = "UJI TIN JATUH";
           resetBola();
           status("Permainan bermula semula!");
 
@@ -653,10 +694,11 @@ setTimeout(() => {
 
     bola.addEventListener("error", () => {
       console.error("Gambar bola.png tidak dijumpai.");
+      status("Gambar bola.png gagal dimuat daripada GitHub.");
     });
   </script>
+  <script src="https://www.kivicube.com/lib/iframe-plugin.js" onerror="document.getElementById('status').textContent='Plugin Kivicube gagal dimuat.'"></script>
 
 </body>
 </html>
-
 
