@@ -368,7 +368,7 @@
         }
         if (token !== generasiTrack || !kadDikesan) return;
         bersedia = semuaTin.length === 6;
-        bola.style.pointerEvents = bersedia ? "auto" : "none";
+        bola.style.pointerEvents = "auto";
         sasaran.style.display = bersedia ? "block" : "none";
         status(bersedia ? "AR BERSEDIA: 6/6 tin. Tarik bola atau tekan UJI TIN JATUH."
           : semuaTin.length + "/6 tin tersedia. Tiada: " + hilang.join(", "));
@@ -537,10 +537,8 @@
 
     bola.addEventListener("pointerdown", e => {
       if (sedangTerbang || sudahJatuh || animasiTin) return;
-      if (!kadDikesan || !bersedia) {
-        status("Scan kad dan tunggu 6/6 tin bersedia.");
-        if (kadDikesan) sediakanObjek();
-        return;
+      if (!kadDikesan) {
+          return;
       }
 
       sedangTarik = true;
